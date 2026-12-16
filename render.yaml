@@ -1,0 +1,12 @@
+services:
+  - type: web
+    name: coup-royal-server
+    runtime: node
+    region: singapore
+    plan: free
+    buildCommand: npm ci
+    startCommand: npm start -w @coup-royal/server
+    healthCheckPath: /
+    envVars:
+      - key: NODE_VERSION
+        value: "22"

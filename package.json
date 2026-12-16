@@ -1,0 +1,10 @@
+{
+  "name": "coup-royal",
+  "private": true,
+  "workspaces": ["packages/*"],
+  "scripts": {
+    "dev:server": "npm run dev -w @coup-royal/server",
+    "dev:client": "npm run dev -w @coup-royal/client",
+    "test": "npm test --workspaces --if-present"
+  }
+}

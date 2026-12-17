@@ -1,4 +1,4 @@
-﻿import {
+import {
   PLAYER_COLORS, MAX_NAME,
   type GameEvent, type GameView, type RoomView, type ServerMsg, type Settings,
 } from '@coup-royal/engine';
@@ -151,7 +151,7 @@ function buildLobby() {
       <div class="code"><small>Room code</small><b id="roomCode"></b><button class="btn sm" id="copy">Copy</button></div>
       <span class="sp"></span><span id="count" class="bold"></span><button class="btn" id="leave">Leave</button></header>
     <div class="main">
-      <section class="panel"><h2>Players (3-5)</h2><div class="slots" id="slots"></div></section>
+      <section class="panel"><div class="panel-head"><h2>Players (3-5)</h2><button class="btn sm primary" id="addBotBtn" hidden>+ ADD BOT</button></div><div class="slots" id="slots"></div></section>
       <aside class="panel"><h2>Your character</h2>
         <div class="field"><label>Pick a slime</label><div class="swatches" id="swatches"></div></div>
         <div class="field"><label for="nameIn">Display name</label><input id="nameIn" maxlength="${MAX_NAME}" autocomplete="off" placeholder="Enter a name..."></div>
@@ -166,7 +166,7 @@ function buildLobby() {
     <div class="set"><div class="lb">Turn &amp; resolution timer<small>15-60 s</small></div><input type="range" min="15" max="60" data-k="turnTimerSec"><output></output></div>
     <div class="set"><div class="lb">Reaction &amp; Priest timer<small>5-60 s</small></div><input type="range" min="5" max="60" data-k="reactionTimerSec"><output></output></div>
     <div class="set"><div class="lb">Pass Voting<small>Reaction ends early when everyone passes</small></div><button class="tg" data-k="passVoting"></button></div>
-    <div class="set"><div class="lb">Replace with Bot<small>Bot takes over AFK / disconnected players (later)</small></div><button class="tg" data-k="botReplace"></button></div>
+    <div class="set"><div class="lb">Replace with Bot<small>Bot takes over disconnected players</small></div><button class="tg" data-k="botReplace"></button></div>
     <div class="row"><button class="btn primary" id="setClose">DONE</button></div></div></div>`;
 
   $('#copy').onclick = () => { navigator.clipboard?.writeText(room!.code); toast('Room code copied'); };
@@ -182,6 +182,7 @@ function buildLobby() {
     net.send({ t: 'ready', ready: !me.ready });
   };
   $('#startBtn').onclick = () => { sound.unlock(); net.send({ t: 'start' }); };
+  $('#addBotBtn').onclick = () => { sound.unlock(); net.send({ t: 'addBot' }); };
   $('#settingsBtn').onclick = () => $('#mSet').classList.add('open');
   $('#setClose').onclick = () => $('#mSet').classList.remove('open');
   $('#mSet').addEventListener('pointerdown', (e) => { if (e.target === $('#mSet')) $('#mSet').classList.remove('open'); });
@@ -207,10 +208,14 @@ function updateLobby() {
     const p = r.players[i];
     if (!p) { h += `<div class="pslot empty">Waiting for players…${i < 3 ? ' (3 needed)' : ''}</div>`; continue; }
     h += `<div class="pslot${p.id === r.you ? ' me' : ''}${p.connected ? '' : ' off'}">${slimeSVG(p.color, '')}
-      <div class="pname"><span>${esc(p.name)}</span>${p.host ? '<i class="tag">HOST</i>' : ''}${p.id === r.you ? '<i class="tag you">YOU</i>' : ''}</div>
-      <span class="state${p.ready ? ' ok' : ''}">${p.ready ? 'READY' : 'NOT READY'}</span></div>`;
+      <div class="pname"><span>${esc(p.name)}</span>${p.host ? '<i class="tag">HOST</i>' : ''}${p.id === r.you ? '<i class="tag you">YOU</i>' : ''}${p.bot ? '<i class="tag bot">BOT</i>' : ''}</div>
+      <span class="state${p.ready ? ' ok' : ''}">${p.ready ? 'READY' : 'NOT READY'}</span>${isHost && p.bot ? `<button class="btn sm kick" data-rm-bot="${p.id}" title="Remove bot">×</button>` : ''}</div>`;
   }
   $('#slots').innerHTML = h;
+  app.querySelectorAll<HTMLElement>('[data-rm-bot]').forEach((b) => (b.onclick = () => net.send({ t: 'removeBot', id: b.dataset.rmBot! })));
+  const addBotBtn = $<HTMLButtonElement>('#addBotBtn');
+  addBotBtn.hidden = !isHost;
+  addBotBtn.disabled = r.players.length >= 5;
 
   const taken = new Set(r.players.filter((p) => p.id !== r.you).map((p) => p.color));
   $('#swatches').innerHTML = PLAYER_COLORS.map((c) =>

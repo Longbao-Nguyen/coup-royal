@@ -100,6 +100,8 @@ th { background: #2A868218; }
 @media (max-width: 800px) { .main { grid-template-columns: 1fr; } }
 .panel { background: var(--panel); border: 3px solid var(--edge); padding: 12px 14px; box-shadow: 4px 4px 0 rgba(0, 0, 0, .15); }
 .panel h2 { margin: 0 0 10px; font: 700 16px 'Pixelify Sans', monospace; }
+.panel-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+.panel-head h2 { margin: 0; }
 .slots { display: flex; flex-direction: column; gap: 8px; }
 .pslot { display: flex; align-items: center; gap: 12px; padding: 8px 12px; border: 2px solid var(--line); background: var(--white); min-height: 60px; }
 .pslot.me { border-color: var(--teal); box-shadow: inset 4px 0 0 var(--teal); }
@@ -110,6 +112,8 @@ th { background: #2A868218; }
 .pname span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tag { font: 700 10px 'Be Vietnam Pro', sans-serif; padding: 1px 5px; border: 1.5px solid var(--gold); background: #E0B13C33; color: #8A6A12; }
 .tag.you { border-color: var(--teal); background: #2A868222; color: var(--teal); }
+.tag.bot { border-color: #6C7FD6; background: #6C7FD622; color: #4A5BB0; }
+.btn.kick { padding: 2px 7px; font-size: 14px; line-height: 1; color: var(--red); border-color: var(--red); }
 .state { margin-left: auto; font-weight: 700; font-size: 12px; padding: 3px 9px; border: 2px solid var(--line); color: #7D887E; white-space: nowrap; }
 .state.ok { border-color: var(--teal); background: var(--teal); color: #fff; }
 .field { display: block; margin-bottom: 12px; }

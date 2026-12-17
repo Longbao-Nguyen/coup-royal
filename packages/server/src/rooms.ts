@@ -1,13 +1,16 @@
-﻿import {
+import {
   applyCommand, createGame, legalCommands, tick, viewFor, PLAYER_COLORS, MAX_NAME, CODE_LEN, DEFAULT_SETTINGS,
   type ClientMsg, type GameEvent, type GameState, type LobbyPlayer, type RoomView, type ServerMsg, type Settings,
 } from '@coup-royal/engine';
+import { BotController, BotStyleBag } from './bot/controller';
+import type { BotStyle } from './bot/constants';
 
 export interface Conn { send(m: ServerMsg): void }
 
 interface Member {
   id: string; token: string; name: string; color: string; ready: boolean;
   conn: Conn | null; x: number; y: number;
+  isBot: boolean; botStyle: BotStyle | null;
 }
 
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -21,7 +24,32 @@ export class Room {
   phase: 'lobby' | 'playing' = 'lobby';
   settings: Settings = { ...DEFAULT_SETTINGS };
   game: GameState | null = null;
-  constructor(public code: string, private clock: () => number) {}
+  private styleBag = new BotStyleBag();
+  private bots: BotController;
+
+  constructor(public code: string, private clock: () => number) {
+    this.bots = new BotController({
+      getGame: () => this.game,
+      getBotActors: () =>
+        this.members
+          .filter((m): m is Member & { botStyle: BotStyle } =>
+            m.botStyle !== null && (m.isBot || (!m.conn && this.settings.botReplace)),
+          )
+          .map((m) => ({ id: m.id, style: m.botStyle, x: m.x, y: m.y })),
+      executeCommand: (playerId, cmd) => {
+        const m = this.get(playerId);
+        if (m) this.command(m, cmd);
+      },
+      sendEmote: (playerId, kind) => {
+        const m = this.get(playerId);
+        if (m) this.relay(m, { t: 'emote', id: m.id, kind }, true);
+      },
+      sendPos: (playerId, x, y) => {
+        const m = this.get(playerId);
+        if (m) this.position(m, x, y);
+      },
+    });
+  }
 
   /* ---- membership ---- */
   add(conn: Conn): Member | string {
@@ -31,25 +59,60 @@ export class Room {
     const m: Member = {
       id: 'p' + rid(6), token: rid(24), name: `Player ${this.members.length + 1}`,
       color: PLAYER_COLORS.find((c) => !used.has(c))!, ready: false, conn, x: 50, y: 80,
+      isBot: false, botStyle: null,
     };
     this.members.push(m);
     if (!this.hostId) this.hostId = m.id;
     return m;
   }
-  byToken(token?: string) { return token ? this.members.find((m) => m.token === token) : undefined; }
+  addBot(m: Member): string | void {
+    if (m.id !== this.hostId) return 'Only the host can add bots';
+    if (this.phase !== 'lobby') return 'Game already in progress';
+    if (this.members.length >= 5) return 'Room is full';
+    const usedColors = new Set(this.members.map((x) => x.color));
+    const availColors = PLAYER_COLORS.filter((c) => !usedColors.has(c));
+    const color = availColors[Math.floor(Math.random() * availColors.length)] ?? PLAYER_COLORS[0];
+    const usedNames = new Set(this.members.map((x) => x.name));
+    let num = 1;
+    while (usedNames.has(`Bot ${num}`)) num++;
+    const bot: Member = {
+      id: 'b' + rid(6), token: '', name: `Bot ${num}`,
+      color, ready: true, conn: null, x: 50, y: 80,
+      isBot: true, botStyle: this.styleBag.next(),
+    };
+    this.members.push(bot);
+    this.broadcastRoom();
+  }
+  removeBot(m: Member, id: string): string | void {
+    if (m.id !== this.hostId) return 'Only the host can remove bots';
+    if (this.phase !== 'lobby') return 'Not in lobby';
+    const target = this.get(id);
+    if (!target || !target.isBot) return 'Bot not found';
+    this.members = this.members.filter((x) => x !== target);
+    this.broadcastRoom();
+  }
+  byToken(token?: string) { return token ? this.members.find((m) => !m.isBot && m.token === token) : undefined; }
   get(id: string) { return this.members.find((m) => m.id === id); }
 
-  /** Leave voluntarily or disconnect. Returns true if the room is now empty and should be deleted. */
+  /** Leave voluntarily or disconnect. Returns true if the room has no humans left and should be deleted. */
   drop(m: Member): boolean {
     m.conn = null;
     if (this.phase === 'lobby') {
       this.members = this.members.filter((x) => x !== m);
-      if (this.hostId === m.id && this.members.length) this.hostId = this.members[0].id;
-    } else if (this.hostId === m.id) {
-      const next = this.members.find((x) => x.conn);
-      if (next) this.hostId = next.id;
+      if (this.hostId === m.id) {
+        const next = this.members.find((x) => !x.isBot);
+        if (next) this.hostId = next.id;
+      }
+    } else {
+      if (this.settings.botReplace && !m.isBot && !m.botStyle) {
+        m.botStyle = this.styleBag.next();
+      }
+      if (this.hostId === m.id) {
+        const next = this.members.find((x) => !x.isBot && x.conn);
+        if (next) this.hostId = next.id;
+      }
     }
-    if (!this.members.some((x) => x.conn)) return true;
+    if (!this.members.some((x) => !x.isBot && x.conn)) return true;
     this.broadcastRoom();
     return false;
   }
@@ -92,12 +155,14 @@ export class Room {
     if (this.phase !== 'lobby') return 'Already started';
     const n = this.members.length;
     if (n < 3) return 'Need at least 3 players';
-    if (!this.members.every((x) => x.ready && x.conn)) return 'Everyone must be ready';
-    this.game = createGame(this.members.map((x) => ({ id: x.id, name: x.name })), this.settings,
-      (Math.random() * 2 ** 31) | 0, this.clock()).state;
+    if (!this.members.every((x) => x.ready && (x.conn || x.isBot))) return 'Everyone must be ready';
+    const created = createGame(this.members.map((x) => ({ id: x.id, name: x.name })), this.settings,
+      (Math.random() * 2 ** 31) | 0, this.clock());
+    this.game = created.state;
     this.phase = 'playing';
     this.broadcastRoom();
-    this.broadcastGame([]);
+    this.bots.onGameStart(this.game, this.clock());
+    this.broadcastGame(created.events);
   }
 
   /* ---- gameplay ---- */
@@ -128,20 +193,33 @@ export class Room {
     const phaseChanged = r.state.phase.kind !== prevPhase.kind
       || ('deadline' in r.state.phase && 'deadline' in prevPhase && r.state.phase.deadline !== prevPhase.deadline);
     if (r.events.length || phaseChanged) this.broadcastGame(r.events);
-    if (r.events.some((e) => e.type === 'returnToLobby')) this.backToLobby();
+    if (r.events.some((e) => e.type === 'returnToLobby')) {
+      this.backToLobby();
+      return;
+    }
+    this.bots.tick(this.clock());
   }
   private backToLobby() {
     this.phase = 'lobby'; this.game = null;
-    this.members = this.members.filter((m) => m.conn);
-    this.members.forEach((m) => (m.ready = false));
-    if (!this.members.some((m) => m.id === this.hostId) && this.members.length) this.hostId = this.members[0].id;
+    this.members = this.members.filter((m) => m.conn || m.isBot);
+    // Re-shuffle bot styles on rematch so styles stay hidden across games
+    this.styleBag = new BotStyleBag();
+    this.members.forEach((m) => {
+      if (m.isBot) { m.ready = true; m.botStyle = this.styleBag.next(); }
+      else { m.ready = false; m.botStyle = null; }
+    });
+    if (!this.members.some((m) => m.id === this.hostId)) {
+      const next = this.members.find((m) => !m.isBot);
+      if (next) this.hostId = next.id;
+    }
     this.broadcastRoom();
   }
 
   /* ---- views ---- */
   roomView(m: Member): RoomView {
     const players: LobbyPlayer[] = this.members.map((x) => ({
-      id: x.id, name: x.name, color: x.color, ready: x.ready, host: x.id === this.hostId, connected: !!x.conn,
+      id: x.id, name: x.name, color: x.color, ready: x.ready, host: x.id === this.hostId,
+      connected: x.isBot || !!x.conn, ...(x.isBot ? { bot: true } : {}),
     }));
     return { code: this.code, you: m.id, phase: this.phase, players, settings: this.settings };
   }
@@ -152,6 +230,7 @@ export class Room {
   }
   broadcastGame(events: GameEvent[]) {
     if (!this.game) return;
+    this.bots.onGameUpdate(this.game, events, this.clock());
     for (const m of this.members)
       m.conn?.send({ t: 'game', view: viewFor(this.game, m.id), events, now: this.clock() });
   }
@@ -172,6 +251,7 @@ export class Hub {
 
   private attach(conn: Conn, room: Room, m: Member) {
     m.conn = conn;
+    if (!m.isBot) m.botStyle = null;
     this.sessions.set(conn, { room, member: m });
     conn.send({ t: 'hello', token: m.token, id: m.id });
     room.sendState(m);
@@ -209,6 +289,8 @@ export class Hub {
       case 'profile': e = room.profile(member, msg.name, msg.color); break;
       case 'ready': e = room.setReady(member, msg.ready); break;
       case 'settings': e = room.setSettings(member, msg.settings ?? {}); break;
+      case 'addBot': e = room.addBot(member); break;
+      case 'removeBot': e = room.removeBot(member, String(msg.id ?? '')); break;
       case 'start': e = room.start(member); break;
       case 'cmd': e = room.command(member, msg.cmd); break;
       case 'pos': room.position(member, +msg.x, +msg.y); break;

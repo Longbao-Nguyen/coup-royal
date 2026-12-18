@@ -55,7 +55,7 @@ Aggregated across 3-player, 4-player, and 5-player maps (92 evaluation games per
 
 Evaluated across **720 arena games** (240 games each on 3p, 4p, and 5p maps) against the baseline pool. Style similarity is measured as `1 − JSD` against real Hydrogen's 9-bin main-turn action distribution on each map:
 
-| Student Model | Distillation Method | 3p / 4p / 5p Win% | Bluff% | Challenge OK% | Royal / Game | Kills / Game | Coup% | Assa% | Hydrogen Style |
+| Student Model | Distillation Method | 3p / 4p / 5p Win% | Bluff% | Challenge OK% | Royal / Game | Kills / Game | Coup% | Assa% | Style |
 | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | **HBC** | Offline BC from IQL (unweighted) | 33.7% / 20.8% / 19.6% | 24.9% | 48.8% | 0.03 | 1.67 | 7.1% | 9.4% | 97.6% |
 | **HRBC** | Offline Return-Weighted BC from IQL | **44.2%** / 26.3% / 24.1% | 26.3% | 50.7% | 0.04 | 1.74 | 8.2% | 7.5% | **98.1%** |

@@ -66,6 +66,11 @@ kbd { border: 1.5px solid var(--edge); background: #fff; padding: 0 5px; font: 6
 table { border-collapse: collapse; width: 100%; font-size: 12px; }
 th, td { border: 1.5px solid var(--line); padding: 3px 6px; text-align: left; }
 th { background: #2A868218; }
+.rule-card { display: inline-flex; vertical-align: middle; margin-right: 4px; }
+.rule-card .bi-card { width: 18px; height: 22px; border-width: 1.5px; }
+.rules-tbl td { vertical-align: middle; }
+.royal-rules { list-style: none; padding-left: 4px; display: flex; flex-direction: column; gap: 5px; }
+.royal-rules li { display: flex; align-items: center; gap: 4px; }
 .toast {
   position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%);
   background: var(--ink); color: #fff; padding: 8px 16px;

@@ -116,7 +116,7 @@ export function decodeGuardAction(actionId: number): [number, number] {
   return [Math.floor(offset / NUM_COUP) + 1, offset % NUM_COUP];
 }
 
-export type BotStyle = 'optimal' | 'iql' | 'iql-ppo';
+export type BotStyle = 'optimal' | 'iql' | 'iql-ppo' | 'h-kl-ppo';
 
 export interface BotObservation {
   obs: Float32Array;

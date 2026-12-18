@@ -25,7 +25,7 @@ function makeClient(hub: Hub) {
 }
 
 describe('neural policy parity with PyTorch', () => {
-  it('matches golden PyTorch logits within 1e-4 for both IQL and IQL-PPO', () => {
+  it('matches golden PyTorch logits within 1e-4 for IQL, IQL-PPO, and H-KL-PPO', () => {
     const golden: Array<{
       model: string;
       obs: number[];
@@ -33,9 +33,10 @@ describe('neural policy parity with PyTorch', () => {
       mask: number[];
       logits: number[];
     }> = JSON.parse(readFileSync(resolve(HERE, 'golden_logits.json'), 'utf8'));
+    expect(golden).toHaveLength(3);
 
     for (const g of golden) {
-      const kind = g.model.includes('iql_ppo') ? 'iql-ppo' : 'iql';
+      const kind = g.model.includes('h_kl_ppo') ? 'h-kl-ppo' : g.model.includes('iql_ppo') ? 'iql-ppo' : 'iql';
       const policy = getNeuralPolicy(kind);
       const out = policy.forwardLogits(
         Float32Array.from(g.obs),
@@ -122,8 +123,8 @@ describe('bot gameplay integration', () => {
       let sawGameOver = false;
       let returnedToLobby = false;
 
-      // Simulate up to 600s of game time in 200ms ticks
-      for (let step = 0; step < 3000; step++) {
+      // Simulate up to 2400s of game time in 200ms ticks (bots think 5-15s per main turn)
+      for (let step = 0; step < 12000; step++) {
         now += 200;
         hub.tick();
 
@@ -177,7 +178,7 @@ describe('bot gameplay integration', () => {
 
     // Advance enough ticks that guest's seat gets acted on by bot without AFK timeout
     let guestActed = false;
-    for (let step = 0; step < 300; step++) {
+    for (let step = 0; step < 1200; step++) {
       now += 200;
       hub.tick();
       const g = room.game;

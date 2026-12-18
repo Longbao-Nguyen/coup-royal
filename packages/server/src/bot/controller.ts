@@ -22,7 +22,7 @@ export interface BotRoomHooks {
   sendPos(playerId: string, x: number, y: number): void;
 }
 
-const ALL_STYLES: readonly BotStyle[] = ['optimal', 'iql', 'iql-ppo'];
+const ALL_STYLES: readonly BotStyle[] = ['optimal', 'iql', 'iql-ppo', 'h-kl-ppo'];
 
 // Matches SPAWN_POS in packages/client/src/arena.ts
 const SPAWN_POS: Record<number, [number, number][]> = {
@@ -60,6 +60,7 @@ export class BotController {
   private lastEmoteAt = new Map<string, number>();
   private nextIdleCheckAt = 0;
   private nextMoveAt = new Map<string, number>();
+  private moveTarget = new Map<string, { x: number; y: number }>();
   private rng: () => number;
 
   constructor(private hooks: BotRoomHooks, rng: () => number = Math.random) {
@@ -77,6 +78,7 @@ export class BotController {
     this.pendingEmotes = [];
     this.lastEmoteAt.clear();
     this.nextMoveAt.clear();
+    this.moveTarget.clear();
     this.nextIdleCheckAt = now + this.randRange(4000, 7000);
 
     const spawns = SPAWN_POS[state.players.length] ?? SPAWN_POS[5];
@@ -149,9 +151,9 @@ export class BotController {
       const existing = this.actionTimers.get(pid);
       if (!existing || existing.phaseKey !== phaseKey) {
         const delay = this.delayForPhase(ph.kind);
-        // Clamp so bot always acts well before deadline
-        const deadline = 'deadline' in ph ? ph.deadline : now + 10_000;
-        const maxAt = Math.max(now, deadline - 600);
+        // Clamp so bot always acts safely before deadline
+        const deadline = 'deadline' in ph ? ph.deadline : now + 15_000;
+        const maxAt = Math.max(now + 400, deadline - 800);
         this.actionTimers.set(pid, { phaseKey, at: Math.min(now + delay, maxAt) });
         continue;
       }
@@ -177,13 +179,13 @@ export class BotController {
 
   private delayForPhase(kind: GameState['phase']['kind']): number {
     switch (kind) {
-      case 'action': return this.randRange(900, 1800);
-      case 'react': return this.randRange(650, 1650);
-      case 'challengeBlock': return this.randRange(700, 1500);
-      case 'lose': return this.randRange(800, 1400);
-      case 'exchange': return this.randRange(900, 1600);
-      case 'priest': return this.randRange(900, 1500);
-      default: return 800;
+      case 'action': return this.randRange(5000, 15000);
+      case 'react': return this.randRange(800, 2200);
+      case 'challengeBlock': return this.randRange(900, 2200);
+      case 'lose': return this.randRange(1000, 2200);
+      case 'exchange': return this.randRange(1400, 2800);
+      case 'priest': return this.randRange(1200, 2200);
+      default: return 1000;
     }
   }
 
@@ -335,17 +337,42 @@ export class BotController {
   }
 
   private tickAmbient(state: GameState, bots: BotActor[], now: number) {
-    // Gentle plaza wandering
+    // Smooth multi-tick plaza wandering so bots visibly walk across the arena
     for (const bot of bots) {
       const p = state.players.find((x) => x.id === bot.id);
-      if (!p?.alive) continue;
+      if (!p?.alive) {
+        this.moveTarget.delete(bot.id);
+        continue;
+      }
+      const tgt = this.moveTarget.get(bot.id);
+      if (tgt) {
+        const dx = tgt.x - bot.x;
+        const dy = tgt.y - bot.y;
+        const dist = Math.hypot(dx, dy);
+        const step = 4.2; // ~21%/sec across 200ms ticks, matching human WASD pace
+        if (dist <= step) {
+          this.moveTarget.delete(bot.id);
+          this.hooks.sendPos(bot.id, Math.round(tgt.x * 10) / 10, Math.round(tgt.y * 10) / 10);
+        } else {
+          const nx = bot.x + (dx / dist) * step;
+          const ny = bot.y + (dy / dist) * step;
+          this.hooks.sendPos(bot.id, Math.round(nx * 10) / 10, Math.round(ny * 10) / 10);
+        }
+        continue;
+      }
       const moveAt = this.nextMoveAt.get(bot.id) ?? 0;
       if (now >= moveAt) {
-        this.nextMoveAt.set(bot.id, now + this.randRange(3500, 8000));
-        if (this.rng() < 0.55) {
-          const nx = Math.max(12, Math.min(82, bot.x + (this.rng() - 0.5) * 14));
-          const ny = Math.max(62, Math.min(89, bot.y + (this.rng() - 0.5) * 8));
-          this.hooks.sendPos(bot.id, Math.round(nx * 10) / 10, Math.round(ny * 10) / 10);
+        this.nextMoveAt.set(bot.id, now + this.randRange(4000, 8500));
+        if (this.rng() < 0.7) {
+          // Pick a destination across the plaza 20..50 units away
+          for (let tries = 0; tries < 8; tries++) {
+            const cx = 10 + this.rng() * 74;
+            const cy = 56 + this.rng() * 34;
+            if (Math.hypot(cx - bot.x, cy - bot.y) >= 20) {
+              this.moveTarget.set(bot.id, { x: cx, y: cy });
+              break;
+            }
+          }
         }
       }
     }

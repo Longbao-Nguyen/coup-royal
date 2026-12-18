@@ -3,7 +3,7 @@ import {
   type GameEvent, type GameView, type RoomView, type ServerMsg, type Settings,
 } from '@coup-royal/engine';
 import { Arena } from './arena';
-import { slimeSVG } from './art';
+import { miniCardHTML, slimeSVG } from './art';
 import { sound } from './audio';
 import { Net, session } from './net';
 import './style.css';
@@ -85,24 +85,25 @@ function route() {
 }
 
 /* ------------------------------------------------------------ menu */
+const ruleCard = (name: Parameters<typeof miniCardHTML>[0]) => `<span class="rule-card">${miniCardHTML(name)}</span>`;
 const RULES = `
 <h3>Goal</h3><p>Be the last player with at least one face-down character card. You start with 2 cards. Max 7 coins.</p>
 <h3>Deck Composition</h3><p>3 players: 2 copies each · 5 players: 3 copies each · 4 players: 2 copies each + 3 random characters get a 3rd copy (shown in Deck Info).</p>
 <h3>Actions</h3>
-<table><tr><th>Action</th><th>Cost</th><th>Effect</th><th>Blocked by</th></tr>
+<table class="rules-tbl"><tr><th>Action</th><th>Cost</th><th>Effect</th><th>Blocked by</th></tr>
 <tr><td>Income</td><td>0</td><td>+1</td><td>-</td></tr>
-<tr><td>Foreign Aid</td><td>0</td><td>+2</td><td>Duke</td></tr>
+<tr><td>Foreign Aid</td><td>0</td><td>+2</td><td>${ruleCard('Duke')} Duke</td></tr>
 <tr><td>Coup</td><td>7</td><td>Target loses a card</td><td>-</td></tr>
-<tr><td>Duke: Tax</td><td>0</td><td>+3</td><td>-</td></tr>
-<tr><td>Assassin: Assassinate</td><td>3</td><td>Target loses a card</td><td>Contessa</td></tr>
-<tr><td>Captain: Steal</td><td>0</td><td>Take 2 coins</td><td>Captain, Ambassador</td></tr>
-<tr><td>Ambassador: Exchange</td><td>0</td><td>Draw 2, keep your life count</td><td>-</td></tr></table>
+<tr><td>${ruleCard('Duke')} <b>Duke</b>: Tax</td><td>0</td><td>+3</td><td>-</td></tr>
+<tr><td>${ruleCard('Assassin')} <b>Assassin</b>: Assassinate</td><td>3</td><td>Target loses a card</td><td>${ruleCard('Contessa')} Contessa</td></tr>
+<tr><td>${ruleCard('Captain')} <b>Captain</b>: Steal</td><td>0</td><td>Take 2 coins</td><td>${ruleCard('Captain')} Captain, ${ruleCard('Ambassador')} Ambassador</td></tr>
+<tr><td>${ruleCard('Ambassador')} <b>Ambassador</b>: Exchange</td><td>0</td><td>Draw 2, keep your life count</td><td>-</td></tr></table>
 <h3>Royal Cards (buy for 3 coins, costs your turn, cannot be blocked or challenged)</h3>
-<ul><li><b>Guard</b>: guess a character; if the target holds it, they lose it.</li>
-<li><b>Priest</b>: privately inspect a target's hidden cards.</li>
-<li><b>Handmaid</b>: immune until your next turn. Targeting a Handmaid still spends resources and fizzles.</li>
-<li><b>Prince</b>: target (or self) trashes 1 hidden card and draws a replacement.</li>
-<li><b>King</b>: swap hidden cards with a target.</li></ul>
+<ul class="royal-rules"><li>${ruleCard('Guard')} <b>Guard</b>: guess a character; if the target holds it, they lose it.</li>
+<li>${ruleCard('Priest')} <b>Priest</b>: privately inspect a target's hidden cards.</li>
+<li>${ruleCard('Handmaid')} <b>Handmaid</b>: immune until your next turn. Targeting a Handmaid still spends resources and fizzles.</li>
+<li>${ruleCard('Prince')} <b>Prince</b>: target (or self) trashes 1 hidden card and draws a replacement.</li>
+<li>${ruleCard('King')} <b>King</b>: swap hidden cards with a target.</li></ul>
 <h3>Controls</h3>
 <ul><li><kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> (or tap ground on mobile): move your slime. <b>Left mouse / tap</b>: interact with Bank, Decks, Players, or inspect floor cards.</li>
 <li><kbd>Enter</kbd>: open chat bubble (private while typing). <kbd>Esc</kbd> or empty <kbd>Enter</kbd>: close. <kbd>Enter</kbd> with text: send to everyone (max 16 chars).</li>

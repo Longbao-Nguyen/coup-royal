@@ -237,10 +237,11 @@ const cache = new Map<string, NeuralPolicy>();
 const HERE = dirname(fileURLToPath(import.meta.url));
 const WEIGHTS_DIR = resolve(HERE, '../../weights');
 
-export function getNeuralPolicy(kind: 'iql' | 'iql-ppo'): NeuralPolicy {
+export function getNeuralPolicy(kind: 'iql' | 'iql-ppo' | 'h-kl-ppo'): NeuralPolicy {
   const cached = cache.get(kind);
   if (cached) return cached;
-  const filename = kind === 'iql' ? 'student_iql.bin' : 'hybrid_iql_ppo.bin';
+  const filename =
+    kind === 'iql' ? 'student_iql.bin' : kind === 'iql-ppo' ? 'hybrid_iql_ppo.bin' : 'h_kl_ppo.bin';
   const policy = NeuralPolicy.fromFile(resolve(WEIGHTS_DIR, filename));
   cache.set(kind, policy);
   return policy;
